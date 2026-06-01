@@ -1,0 +1,82 @@
+f.SeqBayes4 <- function(Nmin, BFtarget, HypSet, ES, delta, seed) {
+  
+  nr.trials <- 5000  ### number of replications
+  
+  ### create unique code (batch) for each combination of factor levels
+  Nmin.levels <- c(15, 20, 25)
+  BFtarget.levels <- c(3, 5, 10, 20)
+  HypSet.levels <- c(1, 2, 3)
+  ES.levels <- c(0.2, 0.5, 0.8)
+  delta.levels <- c(0.35)
+  
+  batch <- 10000 * which(Nmin.levels == Nmin) + 1000 * which(BFtarget.levels == BFtarget) + 100 * which(HypSet.levels == HypSet) + 10 * which(ES.levels == ES) + 1 * which(delta.levels == delta)   
+
+  # Using the batch for the seed 
+  set.seed(batch)
+  
+  ### create vectors to store output
+  BF.out <- rep(NA, nr.trials)
+  N.out <- rep(NA, nr.trials)
+  
+  start <- date() # Keeps track of when the simulation started so that it can then measure how long it took
+  
+  for(ii in 1:nr.trials) {
+    print(ii)
+    
+    pop.x <- rnorm(50000, 0, 1)   # population for the control condition
+    pop.y <- rnorm(50000, ES, 1)  # population for the intervention condition
+
+      
+    ### make certain to enter the while loop by using BF=1 (even though this may not be the true value)
+    N <- Nmin - 1 # Use starting value for the sample size, -1 is added since in the 'while' loop, + 1 is done immediately
+    BF <- 1 # Use starting value for the Bayes factor
+    
+    ### increase sample size if needed
+    while(BF < BFtarget & BF > 1 / BFtarget & N < 50000) {
+
+      N <- N + 1
+      x <- pop.x[1:N]   # sample for the control condition
+      y <- pop.y[1:N]   # sample for the intervention condition
+
+      estimate <- mean(x) - mean(y)
+      var.prior <- 2*(var(x)+var(y))
+      var.posterior <- 2*(var(x)+var(y))/(2*N)
+
+      
+      if(HypSet == 1) { # superiority
+        comp <- pnorm(0, 0, sqrt(var.prior))
+        fit <- pnorm(0, estimate, sqrt(var.posterior))
+        BF <- (fit/comp) / ((1-fit)/(1-comp))
+       }
+      
+      if(HypSet == 2) { # non-inferiority
+        comp <- pnorm(0, 0, sqrt(var.prior))
+        fit <- pnorm(delta, estimate, sqrt(var.posterior))
+        BF <- (fit/comp) / ((1-fit)/(1-comp))
+      }
+      
+      if(HypSet == 3) { # equivalence
+        comp <- pnorm(q = delta, mean = 0, sd = sqrt(var.prior)) - pnorm(q = -1*delta, mean = 0, sd = sqrt(var.prior)) 
+        fit <- pnorm(q = delta, mean = estimate, sd = sqrt(var.posterior)) - pnorm(q = -1*delta, mean = estimate, sd = sqrt(var.posterior)) 
+        BF <- (fit/comp) / ((1-fit)/(1-comp))
+      }
+    }
+    BF.out[ii] <- BF
+    N.out[ii] <- N
+  }
+  
+  stop <- date() # Keeps a log of the time the simulation takes
+  
+  output <- list(nr.trials = nr.trials,
+                 Nmin = Nmin,
+                 BFtarget = BFtarget,
+                 HypSet = HypSet,
+                 ES = ES,
+                 delta = delta,
+                 batch = batch,
+                 BF.out = BF.out,
+                 N.out = N.out,
+                 start = start, stop = stop)
+  
+  return(output)
+}
